@@ -218,14 +218,9 @@ sequenceDiagram
   P-->>N: symbols in the buffer's lines
 ```
 
-The cells' requests go to the server in order, at most 16 at a time: the next
-one goes when an earlier one is answered. A request about every cell would
-otherwise send dozens at once, which a server may not handle. For example,
-ty 0.0.84 stops answering if 41 requests arrive as it starts.
-
 Neovim gets a request id of the plugin's own, which is negative, so it never
 clashes with Neovim's. Cancelling it cancels the cells' requests the server
-has, and drops those still waiting.
+has.
 
 `merge()` combines the cells' answers. It concatenates lists, and has its own
 cases for answers that aren't lists:

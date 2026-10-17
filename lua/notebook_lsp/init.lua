@@ -20,11 +20,6 @@ local CODE = 2
 -- The notebook type of Jupyter notebooks, as servers name it
 local NOTEBOOK_TYPE = "jupyter-notebook"
 
--- How many requests about cells a server has at a time, at most: a request
--- about every cell would otherwise send it dozens at once, which a server may
--- not handle (ty 0.0.84 stops answering if 41 arrive as it starts)
-local MAX_REQUESTS = 16
-
 --- Notebook buffers, by the URI Neovim sends their messages with.
 ---@type table<string, notebook_lsp.Notebook>
 local notebooks = {}
@@ -688,57 +683,12 @@ local function intercept(client)
     })
   end
 
-  ---@class (private) notebook_lsp.CellRequest a request about a cell, sent when the server has room for it
-  ---@field method string
-  ---@field params table
-  ---@field callback fun(err: lsp.ResponseError?, result: any)
-  ---@field ended fun() called once the request ends: answered, cancelled, or never sent
-  ---@field state "waiting"|"sent"|"ended"
+  ---@class (private) notebook_lsp.CellRequest a request about a cell
+  ---@field ended boolean whether it has ended: answered, cancelled, or never sent
   ---@field id? integer the server's request id, once sent
 
   -- The requests about cells behind each of the plugin's own request ids
   local fanned_out = {} ---@type table<integer, notebook_lsp.CellRequest[]>
-  -- The requests about cells the server has, and those waiting for room
-  local active, waiting = 0, {} ---@type integer, notebook_lsp.CellRequest[]
-
-  --- Sends the waiting requests about cells the server has room for, in order.
-  local function send_waiting()
-    while active < MAX_REQUESTS and #waiting > 0 do
-      local cell_request = table.remove(waiting, 1)
-      cell_request.state = "sent"
-      active = active + 1
-      local sent, id = rpc.request(cell_request.method, cell_request.params, cell_request.callback, function()
-        active = active - 1
-        cell_request.state = "ended"
-        cell_request.ended()
-        send_waiting()
-      end)
-      if not sent then -- the transport is closing
-        active = active - 1
-        cell_request.state = "ended"
-        cell_request.ended()
-      elseif cell_request.state == "sent" then
-        cell_request.id = id
-      end
-    end
-  end
-
-  --- Cancels a request about a cell: the server's, or one still waiting, which is never sent.
-  ---@param cell_request notebook_lsp.CellRequest
-  local function cancel(cell_request)
-    if cell_request.state == "waiting" then
-      cell_request.state = "ended"
-      for i, other in ipairs(waiting) do
-        if other == cell_request then
-          table.remove(waiting, i)
-          break
-        end
-      end
-      cell_request.ended()
-    elseif cell_request.state == "sent" and cell_request.id then
-      rpc.notify("$/cancelRequest", { id = cell_request.id })
-    end
-  end
 
   --- Answers `callback` with `result` without asking the server, under a
   --- request id of the plugin's own.
@@ -754,8 +704,8 @@ local function intercept(client)
     return true, id
   end
 
-  --- Sends `method` to `targets` as the server has room, and answers
-  --- `callback` with their results combined, under a request id of the plugin's own.
+  --- Sends `method` to `targets`, and answers `callback` with their results
+  --- combined, under a request id of the plugin's own.
   ---@param method string
   ---@param params table the request for the notebook
   ---@param targets_ notebook_lsp.Target[]
@@ -770,39 +720,40 @@ local function intercept(client)
     -- About one position or range in one cell, like a hover: the cell's answer is the notebook's
     local one = #targets_ == 1 and (params.position or params.range)
 
-    local requests = {}
+    local requests = {} ---@type notebook_lsp.CellRequest[]
     fanned_out[id] = requests
     for i, target in ipairs(targets_) do
-      table.insert(requests, {
-        method = method,
-        params = target.params,
-        state = "waiting",
-        callback = function(err, result)
-          failure = failure or err
-          results[i] = result and to_client(method, result, target.where, context)
-          answered = answered + 1
-          if answered < #targets_ then
-            return
-          elseif failure then
-            callback(failure, nil, id)
-          else
-            callback(nil, one and results[1] or merge(method, params, results, targets_), id)
+      local cell_request = { ended = false } ---@type notebook_lsp.CellRequest
+      table.insert(requests, cell_request)
+      -- Each ends before its answer, or without one once cancelled
+      local function end_request()
+        cell_request.ended = true
+        ended = ended + 1
+        if ended == #targets_ then
+          fanned_out[id] = nil
+          if notify_reply then
+            notify_reply(id)
           end
-        end,
-        -- Each ends before its answer, or without one once cancelled
-        ended = function()
-          ended = ended + 1
-          if ended == #targets_ then
-            fanned_out[id] = nil
-            if notify_reply then
-              notify_reply(id)
-            end
-          end
-        end,
-      })
+        end
+      end
+      local sent, request_id = rpc.request(method, target.params, function(err, result)
+        failure = failure or err
+        results[i] = result and to_client(method, result, target.where, context)
+        answered = answered + 1
+        if answered < #targets_ then
+          return
+        elseif failure then
+          callback(failure, nil, id)
+        else
+          callback(nil, one and results[1] or merge(method, params, results, targets_), id)
+        end
+      end, end_request)
+      if not sent then -- the transport is closing
+        end_request()
+      elseif not cell_request.ended then
+        cell_request.id = request_id
+      end
     end
-    vim.list_extend(waiting, requests)
-    send_waiting()
     return true, id
   end
 
@@ -890,7 +841,9 @@ local function intercept(client)
     notify = function(method, params)
       if method == "$/cancelRequest" and type(params.id) == "number" and params.id < 0 then
         for _, cell_request in ipairs(fanned_out[params.id] or {}) do
-          cancel(cell_request)
+          if not cell_request.ended and cell_request.id then
+            rpc.notify("$/cancelRequest", { id = cell_request.id })
+          end
         end
         return true
       end
