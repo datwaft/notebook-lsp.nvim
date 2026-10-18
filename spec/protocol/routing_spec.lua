@@ -428,6 +428,33 @@ describe("request routing", function()
     }, request(bufnr, "textDocument/semanticTokens/full"))
   end)
 
+  -- As in a buffer of its own, nothing is past the cell's end, where its closing fence starts:
+  -- ty ends a cell's outermost selection range where the notebook's last cell ends, a line past it since 0.0.87.
+  it("ends a cell's ranges with the cell", function()
+    local bufnr = protocol.open_example(env)
+    handlers["textDocument/selectionRange"] = function()
+      return {
+        {
+          range = range(1, 0, 1),
+          -- Past the cell's two lines: on the fence's line, then on a line after it
+          parent = {
+            range = { start = { line = 0, character = 0 }, ["end"] = { line = 2, character = 3 } },
+            parent = { range = { start = { line = 0, character = 0 }, ["end"] = { line = 4, character = 0 } } },
+          },
+        },
+      }
+    end
+    local client = protocol.wait_attached(env, bufnr)
+    local result = assert(client:request_sync("textDocument/selectionRange", {
+      textDocument = { uri = vim.uri_from_bufnr(bufnr) },
+      positions = { { line = rows.cell1 + 1, character = 0 } },
+    }, 1000, bufnr)).result
+    local cell = { start = { line = rows.cell1, character = 0 }, ["end"] = { line = rows.cell1_fence, character = 0 } }
+    assert.same({
+      { range = range(rows.cell1 + 1, 0, 1), parent = { range = cell, parent = { range = cell } } },
+    }, result)
+  end)
+
   it("maps locations in cells in answers about .py files", function()
     local bufnr, cells = protocol.open_example(env)
     handlers["textDocument/references"] = function()

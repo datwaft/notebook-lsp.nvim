@@ -240,7 +240,9 @@ cases for answers that aren't lists:
 their shape:
 
 - **Positions** move down to the cell's rows. A position without a URI of its
-  own is in the cell the request was about.
+  own is in the cell the request was about. A position past the cell's end is
+  its end, as in a buffer of its own, so a wrong range can't reach the closing
+  fence, the prose and the cells after it.
 - **Cell URIs** become the buffer's URI.
 - **Values about a cell that's gone** are left out, up to the list they're in.
   For example, a reference into a deleted cell is dropped from the list of

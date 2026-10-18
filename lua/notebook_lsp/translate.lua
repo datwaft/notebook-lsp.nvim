@@ -1,6 +1,7 @@
 -- Translates LSP values between notebook buffers and the cells servers know.
 -- A cell's lines are the buffer's rows from the cell's start, column for
--- column, so translating a position only moves its line. Opaque `data` fields
+-- column, so translating a position only moves its line, unless it's past the
+-- cell's end. Opaque `data` fields
 -- and command arguments are the server's own and are never touched.
 local M = {}
 
@@ -252,8 +253,8 @@ end
 --- `value` from the server, for Neovim: positions in cells become positions
 --- in their notebook buffer, and cell URIs the buffer's URI. Positions without
 --- a URI of their own are in `where`, the cell the request was about (nil when
---- there was none). Edits to several cells of a notebook become edits to its
---- buffer, applied together.
+--- there was none). A position past a cell's end is its end. Edits to several
+--- cells of a notebook become edits to its buffer, applied together.
 ---
 --- A value about a cell that's gone, like a Location, is nil, and so is
 --- whatever it's part of, up to the list it's in.
@@ -265,7 +266,15 @@ function M.to_client(value, where, context)
     return value
   end
   if is_position(value) or is_folding_range(value) then
-    return where and M.shift(value, where.cell.start) or value
+    if not where then
+      return value
+    end
+    -- As in a buffer of its own, nothing is past the cell's end, where its closing fence starts
+    local last = #where.cell.lines
+    if is_position(value) and (value.line > last or (value.line == last and value.character > 0)) then
+      value = { line = last, character = 0 }
+    end
+    return M.shift(value, where.cell.start)
   end
   if vim.islist(value) then
     if where and #value > 0 and vim.iter(value):all(is_text_edit) then
