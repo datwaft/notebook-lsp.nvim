@@ -17,7 +17,7 @@ M.jupytext = { "uvx", "--from", "jupytext==1.19.6", "jupytext" }
 M.servers = {
   basedpyright = { "uvx", "--from", "basedpyright==1.40.2", "basedpyright-langserver", "--stdio" },
   ruff = { "uvx", "ruff@0.16.10", "server" },
-  ty = { "uvx", "ty@0.0.84", "server" },
+  ty = { "uvx", "ty@0.0.89", "server" },
 }
 
 return M
