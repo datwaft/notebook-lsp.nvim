@@ -65,14 +65,11 @@ Besides the rules in [DEVELOPMENT.md](DEVELOPMENT.md#rules):
 
 ## Attaching
 
-`plugin/notebook_lsp.lua` calls `extend()` for each server it knows. `extend()`
-adds four things to the server's `vim.lsp.config`:
-
-- `filetypes`: `markdown`, besides the server's own.
-- `root_dir`: lets only jupytext notebooks in the server's language through.
-- `get_language_id`: a notebook's is its cells' language. Neovim matches the
-  document selectors of a server's dynamic registrations against it.
-- `capabilities`: `notebookDocument.synchronization`.
+When a supported config is read, delegate to the existing resolver and
+extend the result with Markdown, notebook capabilities and a root callback.
+The callback filters notebooks before asking the user's resolver for a root.
+A resolver may answer asynchronously or decline by never calling back.
+Recheck the buffer and configuration before accepting a deferred answer.
 
 For a notebook, select the client once with the configured reuse predicate.
 Intercept that exact client and attach it directly. Calling Neovim's
@@ -88,7 +85,7 @@ sequenceDiagram
   participant S as Server
 
   N->>P: root_dir(bufnr, on_dir), as the buffer gets its filetype
-  P->>P: read the notebook (jupytext.lua)
+  P->>P: Check the notebook and resolve its project root
   P->>N: vim.lsp.start(config, { attach = false })
   N-->>P: the client, started if it wasn't
   P->>P: intercept(client), once per client
@@ -105,7 +102,9 @@ sequenceDiagram
 Neovim doesn't send `textDocument/didOpen` to a server that doesn't sync text
 documents. The plugin detaches those servers at `LspAttach` instead.
 
-`intercept()` replaces three things on the client:
+`intercept()` also wraps the following on the client:
+
+- `client.get_language_id` delegates ordinary files and returns the kernel filetype for notebooks.
 
 - `client.rpc`, which all of Neovim's requests and notifications go through.
 - `client._notification`, which Neovim looks up for each notification from the
