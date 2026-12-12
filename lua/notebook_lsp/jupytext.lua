@@ -614,6 +614,15 @@ local function read_cell(lines, first, default_language)
     first + next_cell_start
 end
 
+--- Does this block still end at its original closing fence? An unterminated
+--- cell stops one line past the input. An earlier fence stops before #lines.
+---@param lines string[] the cell including both fences
+---@param language string
+function M.is_one_cell(lines, language)
+  local cell = read_cell(lines, 1, language)
+  return cell.type == "code" and cell.stop == #lines
+end
+
 --- Returns nil when `lines` are not a jupytext Markdown notebook, and errors when
 --- they are a jupytext notebook in a format this plugin doesn't support.
 ---@param lines string[]
