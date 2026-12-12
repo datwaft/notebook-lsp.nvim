@@ -11,7 +11,7 @@ describe("attaching", function()
   --- Whether the server received a textDocument/didOpen for `bufnr`.
   local function opened_as_text(bufnr)
     for _, params in ipairs(env.server:received("textDocument/didOpen")) do
-      if params.textDocument.uri == vim.uri_from_bufnr(bufnr) then
+      if params.textDocument.uri == vim.uri.from_buf(bufnr) then
         return true
       end
     end
@@ -112,7 +112,7 @@ describe("attaching", function()
     it("opens .py files as plain text documents", function()
       protocol.wait_attached(env, protocol.open(env, "utils.py", { "x = 1" }))
       local opened = env.server:wait_for("textDocument/didOpen")
-      assert.equal(vim.uri_from_fname(env.dir .. "/utils.py"), opened.textDocument.uri)
+      assert.equal(vim.uri.from_fname(env.dir .. "/utils.py"), opened.textDocument.uri)
       assert.equal("python", opened.textDocument.languageId)
     end)
 
@@ -169,7 +169,7 @@ describe("attaching", function()
         callback = function(event)
           local client = assert(vim.lsp.get_client_by_id(event.data.client_id))
           client:request("textDocument/hover", {
-            textDocument = { uri = vim.uri_from_bufnr(event.buf) },
+            textDocument = { uri = vim.uri.from_buf(event.buf) },
             position = { line = protocol.example.rows.cell1, character = 0 },
           }, function() end, event.buf)
         end,

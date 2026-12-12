@@ -377,7 +377,7 @@ describe("edits from a server in each position encoding", function()
     local own = protocol.open(env, "own.py", vim.list_extend(vim.deepcopy(CODE), { "# after" }))
     protocol.wait_attached(env, own)
 
-    for _, uri in ipairs({ cell, vim.uri_from_bufnr(own) }) do
+    for _, uri in ipairs({ cell, vim.uri.from_buf(own) }) do
       local changes = vim.tbl_map(function(edits)
         return { textDocument = { uri = uri, version = vim.NIL }, edits = edits }
       end, batches(CODE, encoding))

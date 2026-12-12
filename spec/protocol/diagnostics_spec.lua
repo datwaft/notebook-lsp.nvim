@@ -91,7 +91,7 @@ describe("diagnostics", function()
     }
     publish(cells[2], { d })
     local related = vim.diagnostic.get(bufnr)[1].user_data.lsp.relatedInformation[1].location
-    assert.equal(vim.uri_from_bufnr(bufnr), related.uri)
+    assert.equal(vim.uri.from_buf(bufnr), related.uri)
     assert.equal(rows.cell1 + 1, related.range.start.line)
   end)
 
@@ -173,7 +173,7 @@ describe("pulled diagnostics", function()
 
   -- As for pushed diagnostics: the server gets its own back, though the other notebook's cells moved
   it("gives the server its pulled diagnostics back in a code action request", function()
-    local other_cell = (vim.uri_from_fname(env.dir .. "/other.md.ipynb"):gsub("^file:", "vscode-notebook-cell:"))
+    local other_cell = (vim.uri.from_fname(env.dir .. "/other.md.ipynb"):gsub("^file:", "vscode-notebook-cell:"))
       .. "#c2"
     local pulled = diagnostic(1, 11, "x is redefined")
     pulled.relatedInformation = {
@@ -194,7 +194,7 @@ describe("pulled diagnostics", function()
 
     local position = { line = rows.cell2 + 1, character = 11 }
     assert(client:request_sync("textDocument/codeAction", {
-      textDocument = { uri = vim.uri_from_bufnr(bufnr) },
+      textDocument = { uri = vim.uri.from_buf(bufnr) },
       range = { start = position, ["end"] = position },
       context = { diagnostics = { vim.diagnostic.get(bufnr)[1].user_data.lsp } },
     }, 1000, bufnr))
@@ -229,7 +229,7 @@ describe("pulled diagnostics", function()
   -- Related reports about cells are left out: replacing the notebook's diagnostics with a
   -- cell's would lose the other cells'. Those about other files are Neovim's to show.
   it("keeps the related reports of a cell's report that are about other files", function()
-    local utils = vim.uri_from_fname(env.dir .. "/utils.py")
+    local utils = vim.uri.from_fname(env.dir .. "/utils.py")
     related = function(uri)
       if uri:match("#c1$") then
         return {
@@ -243,7 +243,7 @@ describe("pulled diagnostics", function()
       { lnum = rows.cell1, col = 7, message = "unused" },
       { lnum = rows.cell2 + 1, col = 11, message = "undefined" },
     })
-    wait_shown(vim.uri_to_bufnr(utils), { { lnum = 0, col = 0, message = "in utils" } })
+    wait_shown(vim.uri.to_buf(utils), { { lnum = 0, col = 0, message = "in utils" } })
     assert.is_false(has_cell_buffer())
   end)
 

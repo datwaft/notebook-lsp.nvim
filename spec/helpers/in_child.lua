@@ -160,7 +160,7 @@ end
 --- client named `client_name`, and returns the result.
 ---@return any
 local function request(client_name, method, needle, offset)
-  local params = { textDocument = { uri = vim.uri_from_bufnr(0) }, position = position(needle, offset) }
+  local params = { textDocument = { uri = vim.uri.from_buf(0) }, position = position(needle, offset) }
   return send(client_name, method, params)
 end
 
@@ -176,7 +176,7 @@ function M.definition(client_name, needle, offset)
   local result = request(client_name, "textDocument/definition", needle, offset)
   return vim.tbl_map(function(location)
     return {
-      file = vim.fs.basename(vim.uri_to_fname(location.targetUri or location.uri)),
+      file = vim.fs.basename(vim.uri.to_fname(location.targetUri or location.uri)),
       row = (location.targetSelectionRange or location.range).start.line,
     }
   end, vim.islist(result) and result or { result })
@@ -258,7 +258,7 @@ end
 ---@return integer[][]
 function M.selection_ranges(client_name, needle, offset)
   local result = send(client_name, "textDocument/selectionRange", {
-    textDocument = { uri = vim.uri_from_bufnr(0) },
+    textDocument = { uri = vim.uri.from_buf(0) },
     positions = { position(needle, offset) },
   })
   local rows, selection = {}, result[1]
@@ -272,7 +272,7 @@ end
 --- The folding ranges of the buffer, as {startLine, endLine}.
 ---@return integer[][]
 function M.folding_ranges(client_name)
-  local result = send(client_name, "textDocument/foldingRange", { textDocument = { uri = vim.uri_from_bufnr(0) } })
+  local result = send(client_name, "textDocument/foldingRange", { textDocument = { uri = vim.uri.from_buf(0) } })
   return vim.tbl_map(function(fold)
     return { fold.startLine, fold.endLine }
   end, result)
@@ -286,7 +286,7 @@ function M.incoming_calls(client_name, needle, offset)
   return vim.tbl_map(function(call)
     return {
       name = call.from.name,
-      file = vim.fs.basename(vim.uri_to_fname(call.from.uri)),
+      file = vim.fs.basename(vim.uri.to_fname(call.from.uri)),
       row = call.from.selectionRange.start.line,
       calls = vim.tbl_map(function(range)
         return range.start.line
@@ -301,7 +301,7 @@ end
 function M.supertypes(client_name, needle, offset)
   local items = request(client_name, "textDocument/prepareTypeHierarchy", needle, offset)
   return vim.tbl_map(function(item)
-    return { name = item.name, file = vim.fs.basename(vim.uri_to_fname(item.uri)), row = item.selectionRange.start.line }
+    return { name = item.name, file = vim.fs.basename(vim.uri.to_fname(item.uri)), row = item.selectionRange.start.line }
   end, send(client_name, "typeHierarchy/supertypes", { item = items[1] }))
 end
 
