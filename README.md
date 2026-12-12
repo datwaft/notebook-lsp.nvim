@@ -19,7 +19,7 @@ as VS Code use for Jupyter notebooks.
 
 ## Requirements
 
-- Neovim nightly
+- Neovim nightly with LuaJIT (for `table.new`)
 - Language servers that support the LSP notebook protocol: the plugin knows
   [ty](https://github.com/astral-sh/ty), [ruff](https://github.com/astral-sh/ruff),
   [basedpyright](https://github.com/DetachHead/basedpyright) and
