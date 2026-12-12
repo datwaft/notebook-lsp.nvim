@@ -49,21 +49,26 @@ There is nothing to set up: enable the servers with `vim.lsp.enable()` as
 usual. When you open a jupytext Markdown notebook, the ones for its kernel's
 language attach to it, through the same clients that serve your `.py` files.
 
-To do that, the plugin extends their `vim.lsp.config` entries:
+The plugin adds Markdown to the server's resolved filetypes and advertises
+notebook synchronization. Only matching notebooks reach the server's root
+resolver. A resolver can decline attachment, and a custom `reuse_client`
+policy can keep clients separate. Ordinary files retain their language IDs.
 
-- `filetypes` gets `markdown`, next to the server's own filetypes
-- `root_dir` lets through only notebooks in the server's language, and gives
-  every other buffer the root of the config's `root_markers`, as Neovim does
-  when there is no `root_dir`
-- `get_language_id` gives notebooks their cells' language, which Neovim
-  matches the server's dynamic registrations against, and every other buffer
-  its filetype, as Neovim does by default
-- `capabilities` tells the server the client syncs notebooks
+### Configuration compatibility
 
-If your own config sets `filetypes`, `root_dir` or `get_language_id` for one of
-these servers, it replaces the plugin's: keep `markdown` in `filetypes` and
-leave the other two unset for notebooks to keep working. Outside notebooks,
-servers behave as they would without the plugin.
+> [!WARNING]
+> This experimental implementation wraps the shared `__index` hook on
+> the metatable of `vim.lsp.config`. It delegates to the previous resolver.
+> A plugin that replaces the hook without delegating can bypass notebook
+> support. Plugins that cache results, rely on table identity or wrap the
+> same callbacks may conflict in either load order.
+
+Use `vim.lsp.config("ty", { ... })` to merge changes or assign a complete
+config with `vim.lsp.config.ty = { ... }`. Treat the resolved table as
+read-only. Direct field edits such as `vim.lsp.config.ty.root_dir = root`
+may disappear on the next lookup. Some nested tables are shared, so
+mutating those can affect other consumers. Updates apply to future attachments.
+Restart running clients to change startup options or negotiated capabilities.
 
 ## Configuration
 
@@ -81,9 +86,9 @@ vim.g.notebook_lsp = {
 }
 ```
 
-The filetypes replace the config's own (see [Usage](#usage)), and are the
-kernel languages of the notebooks the server attaches to. The server must
-support the LSP notebook protocol: one that doesn't is detached from
+The listed filetypes are a fallback when the resolved server config has no
+filetypes. The effective list determines which kernel languages can attach.
+The server must support the LSP notebook protocol: one that doesn't is detached from
 notebooks without seeing them.
 
 The plugin reads `vim.g.notebook_lsp` when it loads, so set it before then:

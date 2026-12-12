@@ -454,6 +454,14 @@ local function intercept(client)
     return
   end
   intercepted[client.id] = true
+  local language = client.get_language_id
+  client.get_language_id = function(bufnr, ft)
+    local book = notebooks[vim.uri.from_buf(bufnr)]
+    if book and book.bufnr == bufnr then
+      return book.filetype
+    end
+    return language(bufnr, ft)
+  end
   local rpc = client.rpc
 
   -- By the Markdown buffer's URI
@@ -942,68 +950,130 @@ local function intercept(client)
   end
 end
 
---- Extends the `vim.lsp.config` named `name` to also attach to jupytext
---- Markdown notebooks whose kernel's language is one of `filetypes`. It sets
---- the config's `filetypes`, which replaces the server's own list, its
---- `root_dir` and its `get_language_id`: notebooks don't attach if the user's
---- config sets `filetypes` or `root_dir`, and registrations don't match them
---- if it sets `get_language_id`.
----@param name string
----@param filetypes string[] the server's own filetypes
-function M.extend(name, filetypes)
-  -- "*" is the config of every server
-  assert(name ~= "*", "notebook-lsp: extend() takes a server's name, not a wildcard")
-  vim.lsp.config(name, {
-    filetypes = vim.list_extend(vim.deepcopy(filetypes), { "markdown" }),
+-- Only eligible notebooks reach the user's project resolver.
+local function kernel(bufnr, filetypes)
+  local enabled = vim.b[bufnr].notebook_lsp
+  assert(enabled == nil or enabled == false, "notebook-lsp: vim.b.notebook_lsp must be false or unset")
+  local read = enabled ~= false and jupytext.read(vim.api.nvim_buf_get_lines(bufnr, 0, -1, true))
+  if not read then
+    notebooks[vim.uri.from_buf(bufnr)] = nil
+    return
+  end
+  local ft = FILETYPES[read.language] or read.language
+  if vim.list_contains(filetypes, ft) then
+    return read.language, ft
+  end
+end
 
-    -- Lets notebooks in the server's language through, and decides no root: Neovim
-    -- then uses the config's root_markers, as it does without a root_dir
-    root_dir = function(bufnr, on_dir)
-      if vim.bo[bufnr].filetype ~= "markdown" then
-        on_dir(nil)
-        return
-      end
-      local uri = vim.uri.from_buf(bufnr)
-      -- A notebook can opt out, before its filetype is set
-      local enabled = vim.b[bufnr].notebook_lsp
-      assert(enabled == nil or enabled == false, "notebook-lsp: vim.b.notebook_lsp must be false or unset")
-      local read = enabled ~= false and jupytext.read(vim.api.nvim_buf_get_lines(bufnr, 0, -1, true))
-      if not read then
-        notebooks[uri] = nil
-        return
-      end
-      local filetype = FILETYPES[read.language] or read.language
-      if not vim.list_contains(filetypes, filetype) then
-        return
-      end
+-- Neovim resolves runtime files, wildcard defaults and user overrides.
+-- Keep the unmodified resolver to recognize superseded async results.
+local servers = {}
+local resolve
 
-      -- One per buffer, whichever server lets it through first: its cells' ids
-      -- are the same for every server
-      local notebook = notebooks[uri]
-      if not notebook or notebook.bufnr ~= bufnr or notebook.language ~= read.language then
-        notebooks[uri] = Notebook.new(bufnr, read.language, filetype)
-      end
+local function attach(config, bufnr, root, language, filetype)
+  local uri = vim.uri.from_buf(bufnr)
+  local notebook = notebooks[uri]
+  if not notebook or notebook.bufnr ~= bufnr or notebook.language ~= language then
+    notebooks[uri] = Notebook.new(bufnr, language, filetype)
+  end
 
-      local config = vim.deepcopy(assert(vim.lsp.config[name]))
-      config.root_dir = config.root_markers and vim.fs.root(bufnr, config.root_markers)
-      local id = vim.lsp.start(config, { bufnr = bufnr, attach = false, reuse_client = config.reuse_client })
-      if id then
-        intercept(assert(vim.lsp.get_client_by_id(id)))
-        vim.lsp.buf_attach_client(bufnr, id)
-      end
-    end,
+  local start = vim.deepcopy(config)
+  start.root_dir = root or (config.root_markers and vim.fs.root(bufnr, config.root_markers))
+  -- Select exactly once, using the same policy as Neovim's automatic start.
+  -- Install the middleware between selection and the first didOpen.
+  local id = vim.lsp.start(start, { bufnr = bufnr, attach = false, reuse_client = config.reuse_client })
+  if id then
+    intercept(assert(vim.lsp.get_client_by_id(id)))
+    vim.lsp.buf_attach_client(bufnr, id)
+  end
+end
 
-    -- A notebook's is its cells' language, which Neovim matches the document
-    -- selectors of the server's registrations against
-    get_language_id = function(bufnr, filetype)
-      local notebook = notebooks[vim.uri.from_buf(bufnr)]
-      return notebook and notebook.bufnr == bufnr and notebook.filetype or filetype
-    end,
+-- Users may copy a resolved config, modify it and assign it back.
+-- Unwrap our own root callback in that case, even if the original was nil.
+local originals = setmetatable({}, { __mode = "k" })
 
-    capabilities = {
+local function extend_config(name, base, defaults)
+  local filetypes = vim.list_slice(base.filetypes or defaults)
+  if not vim.list_contains(filetypes, "markdown") then
+    table.insert(filetypes, "markdown")
+  end
+  local config = vim.tbl_extend("force", base, {
+    filetypes = filetypes,
+    capabilities = vim.tbl_deep_extend("force", base.capabilities or {}, {
       notebookDocument = { synchronization = { dynamicRegistration = false, executionSummarySupport = false } },
-    },
+    }),
   })
+  local original = originals[base.root_dir] or base
+  local root = original.root_dir
+  config.root_dir = function(bufnr, on_dir)
+    local ready = on_dir
+    if vim.bo[bufnr].filetype == "markdown" then
+      local language, ft = kernel(bufnr, filetypes)
+      if not language then
+        return
+      end
+      local tick = vim.api.nvim_buf_get_changedtick(bufnr)
+      local path = vim.api.nvim_buf_get_name(bufnr)
+      -- root_dir may defer its answer, or decline by never answering.
+      -- For notebooks we finish attachment ourselves, so on_dir must not
+      -- start a second client. Ordinary buffers take Neovim's original path.
+      ready = vim.schedule_wrap(function(dir)
+        if
+          not vim.api.nvim_buf_is_loaded(bufnr)
+          or vim.bo[bufnr].filetype ~= "markdown"
+          or vim.b[bufnr].notebook_lsp == false
+          or vim.api.nvim_buf_get_name(bufnr) ~= path
+          or not vim.lsp.is_enabled(name)
+          -- Another resolver can return a fresh copy for the same settings.
+          or not vim.deep_equal(resolve(vim.lsp.config, name), base)
+        then
+          return
+        end
+        if vim.api.nvim_buf_get_changedtick(bufnr) ~= tick and kernel(bufnr, filetypes) ~= language then
+          return
+        end
+        -- A wrapper installed after ours may add settings to a copy. Use
+        -- the complete chain for startup, including those outer wrappers.
+        attach(assert(vim.lsp.config[name]), bufnr, dir, language, ft)
+      end)
+    end
+    if type(root) == "function" then
+      root(bufnr, ready)
+    else
+      ready(root)
+    end
+  end
+  originals[config.root_dir] = original
+  return config
+end
+
+--- Extend the resolved config without writing defaults back over user settings.
+---@param name string
+---@param filetypes string[]
+function M.extend(name, filetypes)
+  assert(name ~= "*", "notebook-lsp: extend() takes a server's name, not a wildcard")
+  servers[name] = filetypes
+  if resolve then
+    return
+  end
+  -- Experimental Neovim 0.13 hook. Delegate reads for every other name,
+  -- and leave both assignment and vim.lsp.config(name, opts) alone.
+  local mt = getmetatable(vim.lsp.config)
+  local previous = mt.__index
+  if type(previous) == "table" then
+    resolve = function(_, key)
+      return previous[key]
+    end
+  else
+    resolve = previous
+  end
+  mt.__index = function(self, key)
+    local base = resolve(self, key)
+    if servers[key] then
+      return extend_config(key, base or { name = key }, servers[key])
+    end
+    return base
+  end
 end
 
 ---@class notebook_lsp.CellInfo a code cell of a notebook buffer

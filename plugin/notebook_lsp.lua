@@ -5,8 +5,7 @@ if vim.g.loaded_notebook_lsp then
   return
 end
 
--- Their filetypes as nvim-lspconfig configures them, which the extended
--- configs' filetypes replace
+-- Fallbacks for servers whose resolved configs omit filetypes.
 local servers = {
   basedpyright = { "python" },
   pyright = { "python" },
@@ -14,7 +13,7 @@ local servers = {
   ty = { "python" },
 }
 
--- vim.g.notebook_lsp.servers adds servers (or sets their filetypes), and
+-- vim.g.notebook_lsp.servers adds servers (or sets fallback filetypes), and
 -- leaves out those set to false
 vim.validate("vim.g.notebook_lsp", vim.g.notebook_lsp, "table", true)
 local options = vim.g.notebook_lsp or {}
