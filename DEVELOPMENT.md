@@ -103,3 +103,15 @@ To follow a newer jupytext:
 - One commit per fix, with its spec.
 - Known issues are GitHub issues, written with the issue template, in plain
   language (ISO 24495-1).
+
+## Benchmarks
+
+Run `nvim --clean -l spec/benchmark.lua` from the repository root. Compare
+revisions on the same machine. The CSV reports median and 95th percentile
+times in microseconds over 100 edits after 10 warmups, with one line of code
+per cell. The first read is outside the timings.
+
+Each sample includes the buffer edit and either a notebook read or a change
+notification through the plugin to the in-process fake server. The sync case
+visits a different cell each time and checks the resulting URI, version and
+text. It excludes Neovim's debounce and diff, transport and server work.
