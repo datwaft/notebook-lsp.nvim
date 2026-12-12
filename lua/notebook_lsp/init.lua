@@ -605,11 +605,11 @@ local function intercept(client)
     end
 
     local before, inserted = {}, {} ---@type table<integer, notebook_lsp.SyncedCell>, table<integer, true>
-    for _, cell in ipairs(old) do
-      before[cell.id] = cell
-    end
     local structure
     if first <= old_last or first <= new_last then
+      for _, cell in ipairs(old) do
+        before[cell.id] = cell
+      end
       structure =
         { array = { start = first - 1, deleteCount = old_last - first + 1, cells = {} }, didOpen = {}, didClose = {} }
       for i = first, new_last do
@@ -635,11 +635,19 @@ local function intercept(client)
     local incremental = vim.tbl_get(client.server_capabilities, "textDocumentSync", "change")
       == vim.lsp.protocol.TextDocumentSyncKind.Incremental
     local cells, text_content = {}, {}
-    for _, cell in ipairs(new) do
-      local known = before[cell.id]
-      local version = known and known.version or 1
-      if known and known.text ~= cell.text then
-        version = version + 1
+    -- Without a structural change, the prefix scan already proved the ids match.
+    for index, cell in ipairs(new) do
+      local known = old[index]
+      if structure then
+        known = before[cell.id]
+      end
+      if not known then
+        cells[index] = { id = cell.id, uri = notebook:cell_uri(cell.id), text = cell.text, version = 1 }
+      elseif known.text == cell.text then
+        cells[index] = known
+      else
+        local version = known.version + 1
+        cells[index] = { id = cell.id, uri = known.uri, text = cell.text, version = version }
         local changes = { { text = cell.text } }
         if incremental then
           -- Each change applies to the text the ones before it left: the last lines go first
@@ -650,11 +658,10 @@ local function intercept(client)
           end
         end
         table.insert(text_content, {
-          document = { uri = notebook:cell_uri(cell.id), version = version },
+          document = { uri = known.uri, version = version },
           changes = changes,
         })
       end
-      table.insert(cells, { id = cell.id, uri = notebook:cell_uri(cell.id), text = cell.text, version = version })
     end
     state.cells = cells
 
