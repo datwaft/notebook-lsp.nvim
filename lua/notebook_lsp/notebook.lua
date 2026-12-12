@@ -24,6 +24,7 @@ local namespace = vim.api.nvim_create_namespace("notebook_lsp.cells")
 ---@field private cells notebook_lsp.Cell[]
 ---@field private changedtick integer?
 ---@field private next_id integer
+---@field edit? { first: integer, last: integer, tick: integer }|false false means rescan
 local Notebook = {}
 Notebook.__index = Notebook
 
@@ -34,7 +35,7 @@ Notebook.__index = Notebook
 function M.new(bufnr, language, filetype)
   vim.api.nvim_buf_clear_namespace(bufnr, namespace, 0, -1)
   local uri = vim.uri_from_bufnr(bufnr)
-  return setmetatable({
+  local self = setmetatable({
     bufnr = bufnr,
     uri = uri,
     notebook_uri = vim.uri_from_fname(vim.uri_to_fname(uri) .. ".ipynb"),
@@ -43,6 +44,32 @@ function M.new(bufnr, language, filetype)
     cells = {},
     next_id = 1,
   }, Notebook)
+
+  -- on_lines needs no buffer reads. Once rows move, only a full read can
+  -- recover the positions from the extmarks, even if a later edit moves them back.
+  local owner = setmetatable({ self }, { __mode = "v" })
+  vim.api.nvim_buf_attach(bufnr, false, {
+    on_lines = function(_, _, tick, first, last, new_last)
+      local book = owner[1]
+      if not book then
+        return true
+      end
+      local edit = book.edit
+      if not tick or last ~= new_last or edit == false then
+        book.edit = false
+      elseif edit then
+        edit.first, edit.last, edit.tick = math.min(edit.first, first), math.max(edit.last, last), tick
+      else
+        book.edit = { first = first, last = last, tick = tick }
+      end
+    end,
+    on_reload = function()
+      if owner[1] then
+        owner[1].edit = false
+      end
+    end,
+  })
+  return self
 end
 
 --- The URI of the cell document with `id`.
@@ -80,6 +107,25 @@ function Notebook:cell_at(row)
   end
 end
 
+-- A change strictly inside one cell can only affect later cells if it
+-- changes where this cell ends. Let the original parser answer that question.
+local function reread_cell(book, cells, edit)
+  for i, cell in ipairs(cells) do
+    local stop = cell.start + #cell.lines
+    if cell.start <= edit.first and edit.first < stop and edit.last <= stop then
+      local block = vim.api.nvim_buf_get_lines(book.bufnr, cell.start - 1, stop + 1, false)
+      if #block ~= #cell.lines + 2 or not jupytext.is_one_cell(block, book.language) then
+        return
+      end
+      -- Outstanding requests may still have the old cell or list.
+      local updated = table.move(cells, 1, #cells, 1, {})
+      local lines = vim.list_slice(block, 2, #block - 1)
+      updated[i] = { id = cell.id, start = cell.start, lines = lines, text = table.concat(lines, "\n") .. "\n" }
+      return updated
+    end
+  end
+end
+
 --- The code cells in the buffer as it is now, in order.
 ---@return notebook_lsp.Cell[]
 function Notebook:read()
@@ -87,7 +133,15 @@ function Notebook:read()
   if changedtick == self.changedtick then
     return self.cells
   end
-  self.changedtick = nil
+  local edit = self.changedtick and self.edit
+  self.edit, self.changedtick = nil, nil
+  if edit and edit.tick == changedtick then
+    local updated = reread_cell(self, self.cells, edit)
+    if updated then
+      self.cells, self.changedtick = updated, changedtick
+      return updated
+    end
+  end
 
   -- The cells' ids, by the row of their opening fence
   local ids = {} ---@type table<integer, integer>

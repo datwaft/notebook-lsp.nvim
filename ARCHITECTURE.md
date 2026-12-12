@@ -118,6 +118,12 @@ jupytext reader. Each cell gets an id: an extmark on its opening fence. The id
 stays with the cell as lines are added or removed around it, and goes when the
 fence is deleted. A cell whose fence is deleted and typed again is a new cell.
 
+Between reads, track the range of edited lines. If no rows moved and the
+range is inside one code cell, read just that cell with both fences. If the
+jupytext reader finds the same closing fence, replace that cell in a copy
+of the list so outstanding requests keep their snapshots. Otherwise read the
+whole buffer and reconcile the extmarks as usual.
+
 The server knows the notebook as `<Markdown file>.ipynb`, and each cell as
 `vscode-notebook-cell:<Markdown file>.ipynb#c<id>`. A cell's text is its lines,
 each ending with a line break. Its last line break is the one before its
