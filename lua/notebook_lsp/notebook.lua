@@ -87,7 +87,7 @@ function Notebook:read()
   if changedtick == self.changedtick then
     return self.cells
   end
-  self.changedtick = changedtick
+  self.changedtick = nil
 
   -- The cells' ids, by the row of their opening fence
   local ids = {} ---@type table<integer, integer>
@@ -129,7 +129,7 @@ function Notebook:read()
     end
   end
 
-  self.cells = cells
+  self.cells, self.changedtick = cells, changedtick
   return cells
 end
 
