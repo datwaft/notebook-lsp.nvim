@@ -5,7 +5,7 @@ How to work on notebook-lsp.nvim. For how it works, see
 
 ## Tools
 
-- Neovim nightly
+- Neovim 0.13.0 with LuaJIT
 - [lux](https://github.com/lumen-oss/lux) 0.47.0 (`lx`), which runs the tests
   with [busted](https://lunarmodules.github.io/busted/) inside Neovim, through
   [nlua](https://codeberg.org/mfussenegger/nlua)
@@ -38,10 +38,11 @@ The oracle and end-to-end tests run pinned versions of jupytext and the
 language servers through `uvx` (see `spec/helpers/tools.lua`), with uv's cache
 in `.tests/`.
 
-CI runs the tests on Linux for changes to the code and the specs, and every
-day, since Neovim nightly changes every day. It checks formatting and types for
-every change. The plugin has no system-specific code; run the tests locally on
-other systems.
+CI runs the tests on Linux for pull requests and pushes to `main` that
+change the code, specs or test setup. Formatting and type checks run on
+every pull request and push to `main`. All three workflows can also run
+manually. CI pins Neovim to v0.13.0. Check the assumptions in
+[ARCHITECTURE.md](ARCHITECTURE.md) before updating it.
 
 ## Rules
 
@@ -49,7 +50,7 @@ other systems.
   same clients `.py` files use, so everything about other documents passes
   through as it is.
 - Each cell behaves as a buffer of its own would. When in doubt, do what clean
-  Neovim nightly does for a buffer: the same answers, the same edits, the same
+  Neovim 0.13 does for a buffer: the same answers, the same edits, the same
   messages. Stale answers and edits get the same treatment as Neovim gives
   them, and the plugin only handles what's specific to notebooks.
 - Fail loudly: no `pcall`, and an input the plugin can't handle correctly is an
