@@ -363,9 +363,9 @@ from LSP 3.17.
 
 ## The Neovim it relies on
 
-Tested with `NVIM v0.13.0-dev-1804+gfb1f321b0e`. The plugin relies on parts of
-Neovim's LSP client that aren't public, and on how it behaves. When nightly
-breaks the plugin, look at these first:
+Tested with `NVIM v0.13.0`. The plugin relies on parts of Neovim's LSP
+client that aren't public, and on how it behaves. When testing a newer
+release, check these first:
 
 - Neovim sends every request and notification of a client through
   `client.rpc.request` and `client.rpc.notify`, with a `notify_reply` callback

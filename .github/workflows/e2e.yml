@@ -15,9 +15,6 @@ on:
       - .github/workflows/e2e.yml
   pull_request:
     paths: *paths
-  schedule:
-    # Neovim nightly changes every day
-    - cron: "0 6 * * *"
   workflow_dispatch:
 
 concurrency:
@@ -41,7 +38,7 @@ jobs:
       - uses: rhysd/action-setup-vim@v1
         with:
           neovim: true
-          version: nightly
+          version: v0.13.0
 
       - uses: lumen-oss/gh-actions-lux@v1
         with:
