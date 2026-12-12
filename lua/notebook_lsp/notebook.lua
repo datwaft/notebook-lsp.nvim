@@ -3,6 +3,7 @@
 -- changes around it. The id is an extmark on the cell's opening fence, so a
 -- cell keeps it when lines are added or removed elsewhere, and loses it when
 -- its fence is deleted.
+local new_table = require("table.new")
 local jupytext = require("notebook_lsp.jupytext")
 
 local M = {}
@@ -118,7 +119,7 @@ local function reread_cell(book, cells, edit)
         return
       end
       -- Outstanding requests may still have the old cell or list.
-      local updated = table.move(cells, 1, #cells, 1, {})
+      local updated = table.move(cells, 1, #cells, 1, new_table(#cells, 0))
       local lines = vim.list_slice(block, 2, #block - 1)
       updated[i] = { id = cell.id, start = cell.start, lines = lines, text = table.concat(lines, "\n") .. "\n" }
       return updated
