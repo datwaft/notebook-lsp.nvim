@@ -74,9 +74,11 @@ adds four things to the server's `vim.lsp.config`:
   document selectors of a server's dynamic registrations against it.
 - `capabilities`: `notebookDocument.synchronization`.
 
-Neovim calls `root_dir` synchronously when a buffer gets its filetype, before
-it attaches the client. That is the plugin's one chance to get between the
-client and its server before Neovim sends anything about the notebook:
+For a notebook, select the client once with the configured reuse predicate.
+Intercept that exact client and attach it directly. Calling Neovim's
+`on_dir` as well would run client selection again. Other files still use
+`on_dir`. Neovim 0.13.0 evaluates the predicate with the target buffer even
+with `attach = false`, despite the help text. Recheck this on upgrades.
 
 ```mermaid
 sequenceDiagram
@@ -90,7 +92,7 @@ sequenceDiagram
   P->>N: vim.lsp.start(config, { attach = false })
   N-->>P: the client, started if it wasn't
   P->>P: intercept(client), once per client
-  P->>N: on_dir(nil): the root of the config's root_markers
+  P->>N: vim.lsp.buf_attach_client(bufnr, id)
   N->>P: textDocument/didOpen for the buffer, once the server is initialized
   alt the server syncs notebooks and text documents
     P->>S: notebookDocument/didOpen, with the cells

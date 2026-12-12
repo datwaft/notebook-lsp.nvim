@@ -984,19 +984,13 @@ function M.extend(name, filetypes)
         notebooks[uri] = Notebook.new(bufnr, read.language, filetype)
       end
 
-      -- Neovim opens the notebook as it attaches it, before LspAttach: the plugin
-      -- must already be between the client and its server by then. So get the
-      -- client Neovim will attach (or start it), for the root Neovim will give it
-      local config = assert(vim.lsp.config[name])
-      local root = config.root_markers and vim.fs.root(bufnr, config.root_markers)
-      local client_id = vim.lsp.start(
-        vim.tbl_extend("force", config, { root_dir = root }) --[[@as vim.lsp.ClientConfig]],
-        { bufnr = bufnr, attach = false }
-      )
-      if client_id then
-        intercept(assert(vim.lsp.get_client_by_id(client_id)))
+      local config = vim.deepcopy(assert(vim.lsp.config[name]))
+      config.root_dir = config.root_markers and vim.fs.root(bufnr, config.root_markers)
+      local id = vim.lsp.start(config, { bufnr = bufnr, attach = false, reuse_client = config.reuse_client })
+      if id then
+        intercept(assert(vim.lsp.get_client_by_id(id)))
+        vim.lsp.buf_attach_client(bufnr, id)
       end
-      on_dir(nil)
     end,
 
     -- A notebook's is its cells' language, which Neovim matches the document
