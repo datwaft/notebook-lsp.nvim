@@ -35,7 +35,7 @@ describe("notebook synchronization", function()
   it("opens the notebook as a .ipynb file next to the Markdown file, with cells in it", function()
     local bufnr = protocol.open_example(env)
     local opened = env.server:wait_for("notebookDocument/didOpen")
-    local notebook = vim.uri_from_fname(vim.api.nvim_buf_get_name(bufnr) .. ".ipynb")
+    local notebook = vim.uri.from_fname(vim.api.nvim_buf_get_name(bufnr) .. ".ipynb")
     assert.equal(notebook, opened.notebookDocument.uri)
     for i, document in ipairs(opened.cellTextDocuments) do
       assert.equal(("%s#c%d"):format((notebook:gsub("^file:", "vscode-notebook-cell:")), i), document.uri)
@@ -93,7 +93,7 @@ describe("notebook synchronization", function()
     vim.api.nvim_buf_set_lines(bufnr, rows.prose + 3, rows.prose + 4, true, { "echo bye" }) -- the bash cell
     -- Neovim sends pending changes before any request
     vim.lsp.buf_request_sync(bufnr, "textDocument/hover", {
-      textDocument = { uri = vim.uri_from_bufnr(bufnr) },
+      textDocument = { uri = vim.uri.from_buf(bufnr) },
       position = protocol.position(bufnr, rows.cell1, "os"),
     })
     assert.same({}, env.server:received("notebookDocument/didChange"))
@@ -221,7 +221,7 @@ describe("notebook synchronization", function()
     assert.equal(old, closed.notebookDocument.uri)
     assert.same({ { uri = cells[1] }, { uri = cells[2] } }, closed.cellTextDocuments)
     local opened = env.server:wait_for("notebookDocument/didOpen", 2)
-    assert.equal(vim.uri_from_fname(env.dir .. "/renamed.md.ipynb"), opened.notebookDocument.uri)
+    assert.equal(vim.uri.from_fname(env.dir .. "/renamed.md.ipynb"), opened.notebookDocument.uri)
     assert.same(protocol.example.texts, {
       opened.cellTextDocuments[1].text,
       opened.cellTextDocuments[2].text,
@@ -231,7 +231,7 @@ describe("notebook synchronization", function()
     -- and requests go to the cells of the notebook with the new name
     local client = protocol.wait_attached(env, bufnr)
     client:request_sync("textDocument/hover", {
-      textDocument = { uri = vim.uri_from_bufnr(bufnr) },
+      textDocument = { uri = vim.uri.from_buf(bufnr) },
       position = { line = rows.cell2 + 1, character = 11 },
     }, 1000, bufnr)
     assert.equal(opened.cellTextDocuments[2].uri, env.server:wait_for("textDocument/hover").textDocument.uri)

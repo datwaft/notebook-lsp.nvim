@@ -14,7 +14,7 @@ end
 
 -- What Neovim prints when it skips the edits for an older version of a buffer
 local function skipped(bufnr)
-  return { "Buffer ", vim.uri_from_bufnr(bufnr), " newer than edits." }
+  return { "Buffer ", vim.uri.from_buf(bufnr), " newer than edits." }
 end
 
 describe("answers about cells that changed or are gone", function()
@@ -46,7 +46,7 @@ describe("answers about cells that changed or are gone", function()
   --- Sends `method` from the notebook buffer and returns the result.
   local function request(bufnr, method, params)
     local client = protocol.wait_attached(env, bufnr)
-    params = vim.tbl_extend("force", { textDocument = { uri = vim.uri_from_bufnr(bufnr) } }, params)
+    params = vim.tbl_extend("force", { textDocument = { uri = vim.uri.from_buf(bufnr) } }, params)
     local response = client:request_sync(method, params, 1000, bufnr)
     assert(response and not response.err, vim.inspect(response))
     return response.result
@@ -83,7 +83,7 @@ describe("answers about cells that changed or are gone", function()
     end
     local position = protocol.position(bufnr, rows.cell1 + 1, "x")
     local result = request(bufnr, "textDocument/references", { position = position, context = {} })
-    assert.same({ { uri = vim.uri_from_bufnr(bufnr), range = range(rows.cell1 + 1, 0, 1) } }, result)
+    assert.same({ { uri = vim.uri.from_buf(bufnr), range = range(rows.cell1 + 1, 0, 1) } }, result)
   end)
 
   it("drops a single location in a deleted cell", function()
@@ -275,7 +275,7 @@ describe("answers about cells that changed or are gone", function()
       return {
         changes = {
           [cells[2]] = { edit(1, 11, 1, "value") },
-          [vim.uri_from_bufnr(module)] = { edit(0, 21, 1, "value") },
+          [vim.uri.from_buf(module)] = { edit(0, 21, 1, "value") },
         },
       }
     end

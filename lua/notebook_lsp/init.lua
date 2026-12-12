@@ -52,11 +52,11 @@ local function names(filter, notebook)
   local pattern = filter.pattern
   if type(pattern) == "table" then -- a RelativePattern
     local base = pattern.baseUri
-    pattern = vim.uri_to_fname(type(base) == "string" and base or base.uri) .. "/" .. pattern.pattern
+    pattern = vim.uri.to_fname(type(base) == "string" and base or base.uri) .. "/" .. pattern.pattern
   end ---@cast pattern string?
   return (filter.notebookType == nil or filter.notebookType == NOTEBOOK_TYPE)
     and (filter.scheme == nil or vim.startswith(notebook.notebook_uri, filter.scheme .. ":"))
-    and (pattern == nil or vim.glob.to_lpeg(pattern):match(vim.uri_to_fname(notebook.notebook_uri)) ~= nil)
+    and (pattern == nil or vim.glob.to_lpeg(pattern):match(vim.uri.to_fname(notebook.notebook_uri)) ~= nil)
 end
 
 --- Whether the server syncs `notebook`. A selector without cells is for all
@@ -114,7 +114,7 @@ end
 ---@return notebook_lsp.Notebook?
 local function renamed(uri)
   for old, notebook in pairs(notebooks) do
-    if vim.api.nvim_buf_is_valid(notebook.bufnr) and vim.uri_from_bufnr(notebook.bufnr) == uri then
+    if vim.api.nvim_buf_is_valid(notebook.bufnr) and vim.uri.from_buf(notebook.bufnr) == uri then
       notebooks[old] = nil
       notebooks[uri] = Notebook.new(notebook.bufnr, notebook.language, notebook.filetype)
       return notebooks[uri]
@@ -486,7 +486,7 @@ local function intercept(client)
       if client:is_stopped() then
         return true
       end
-      local uri = vim.uri_from_bufnr(event.buf)
+      local uri = vim.uri.from_buf(event.buf)
       local notebook = notebooks[uri]
       if event.data.client_id == client.id and notebook and not synced[uri] and not rejected[uri] then
         reject(notebook)
@@ -963,7 +963,7 @@ function M.extend(name, filetypes)
         on_dir(nil)
         return
       end
-      local uri = vim.uri_from_bufnr(bufnr)
+      local uri = vim.uri.from_buf(bufnr)
       -- A notebook can opt out, before its filetype is set
       local enabled = vim.b[bufnr].notebook_lsp
       assert(enabled == nil or enabled == false, "notebook-lsp: vim.b.notebook_lsp must be false or unset")
@@ -1002,7 +1002,7 @@ function M.extend(name, filetypes)
     -- A notebook's is its cells' language, which Neovim matches the document
     -- selectors of the server's registrations against
     get_language_id = function(bufnr, filetype)
-      local notebook = notebooks[vim.uri_from_bufnr(bufnr)]
+      local notebook = notebooks[vim.uri.from_buf(bufnr)]
       return notebook and notebook.bufnr == bufnr and notebook.filetype or filetype
     end,
 
@@ -1022,7 +1022,7 @@ end
 ---@return notebook_lsp.Notebook?
 local function notebook_in(bufnr)
   bufnr = (bufnr == nil or bufnr == 0) and vim.api.nvim_get_current_buf() or bufnr --[[@as integer]]
-  local notebook = vim.api.nvim_buf_is_valid(bufnr) and notebooks[vim.uri_from_bufnr(bufnr)] or nil
+  local notebook = vim.api.nvim_buf_is_valid(bufnr) and notebooks[vim.uri.from_buf(bufnr)] or nil
   return notebook and notebook.bufnr == bufnr and notebook or nil
 end
 

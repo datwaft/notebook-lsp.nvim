@@ -35,11 +35,11 @@ Notebook.__index = Notebook
 ---@return notebook_lsp.Notebook
 function M.new(bufnr, language, filetype)
   vim.api.nvim_buf_clear_namespace(bufnr, namespace, 0, -1)
-  local uri = vim.uri_from_bufnr(bufnr)
+  local uri = vim.uri.from_buf(bufnr)
   local self = setmetatable({
     bufnr = bufnr,
     uri = uri,
-    notebook_uri = vim.uri_from_fname(vim.uri_to_fname(uri) .. ".ipynb"),
+    notebook_uri = vim.uri.from_fname(vim.uri.to_fname(uri) .. ".ipynb"),
     language = language,
     filetype = filetype,
     cells = {},

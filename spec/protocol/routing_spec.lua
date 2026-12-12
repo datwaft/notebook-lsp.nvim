@@ -31,7 +31,7 @@ describe("request routing", function()
     local response = client:request_sync(
       method,
       vim.tbl_extend("force", {
-        textDocument = { uri = vim.uri_from_bufnr(bufnr) },
+        textDocument = { uri = vim.uri.from_buf(bufnr) },
         position = position,
       }, extra or {}),
       1000,
@@ -55,7 +55,7 @@ describe("request routing", function()
     local client = protocol.wait_attached(env, bufnr)
     vim.api.nvim_buf_set_lines(bufnr, -1, -1, true, { "", "```python", "new = 1", "```" })
     client:request_sync("textDocument/hover", {
-      textDocument = { uri = vim.uri_from_bufnr(bufnr) },
+      textDocument = { uri = vim.uri.from_buf(bufnr) },
       position = { line = #protocol.lines(bufnr) - 2, character = 0 },
     }, 1000, 0)
     env.server:wait_for("textDocument/hover")
@@ -80,7 +80,7 @@ describe("request routing", function()
       return { { uri = cells[1], range = range(1, 0, 1) } }
     end
     local result = request(bufnr, "textDocument/definition", protocol.position(bufnr, rows.cell2 + 1, "x"))
-    assert.same({ { uri = vim.uri_from_bufnr(bufnr), range = range(rows.cell1 + 1, 0, 1) } }, result)
+    assert.same({ { uri = vim.uri.from_buf(bufnr), range = range(rows.cell1 + 1, 0, 1) } }, result)
   end)
 
   it("maps the origin of location links to the requesting cell", function()
@@ -99,7 +99,7 @@ describe("request routing", function()
     assert.same({
       {
         originSelectionRange = range(rows.cell2 + 1, 11, 1),
-        targetUri = vim.uri_from_bufnr(bufnr),
+        targetUri = vim.uri.from_buf(bufnr),
         targetRange = range(rows.cell1 + 1, 0, 5),
         targetSelectionRange = range(rows.cell1 + 1, 0, 1),
       },
@@ -108,7 +108,7 @@ describe("request routing", function()
 
   it("leaves locations in other files untouched", function()
     local bufnr = protocol.open_example(env)
-    local utils = vim.uri_from_fname(env.dir .. "/utils.py")
+    local utils = vim.uri.from_fname(env.dir .. "/utils.py")
     handlers["textDocument/definition"] = function()
       return { { uri = utils, range = range(3, 4, 6) } }
     end
@@ -321,7 +321,7 @@ describe("request routing", function()
     env.server.unanswered["textDocument/formatting"] = true
     local answered = false
     local sent, id = client:request("textDocument/formatting", {
-      textDocument = { uri = vim.uri_from_bufnr(bufnr) },
+      textDocument = { uri = vim.uri.from_buf(bufnr) },
       options = { tabSize = 4, insertSpaces = true },
     }, function()
       answered = true
@@ -350,7 +350,7 @@ describe("request routing", function()
     env.server.held["textDocument/formatting"] = true
     local result
     client:request("textDocument/formatting", {
-      textDocument = { uri = vim.uri_from_bufnr(bufnr) },
+      textDocument = { uri = vim.uri.from_buf(bufnr) },
       options = { tabSize = 4, insertSpaces = true },
     }, function(_, edits)
       result = edits
@@ -446,7 +446,7 @@ describe("request routing", function()
     end
     local client = protocol.wait_attached(env, bufnr)
     local result = assert(client:request_sync("textDocument/selectionRange", {
-      textDocument = { uri = vim.uri_from_bufnr(bufnr) },
+      textDocument = { uri = vim.uri.from_buf(bufnr) },
       positions = { { line = rows.cell1 + 1, character = 0 } },
     }, 1000, bufnr)).result
     local cell = { start = { line = rows.cell1, character = 0 }, ["end"] = { line = rows.cell1_fence, character = 0 } }
@@ -462,7 +462,7 @@ describe("request routing", function()
     end
     local py = protocol.open(env, "utils.py", { "x = 1" })
     local result = request(py, "textDocument/references", { line = 0, character = 0 })
-    assert.same({ { uri = vim.uri_from_bufnr(bufnr), range = range(rows.cell2 + 1, 11, 1) } }, result)
+    assert.same({ { uri = vim.uri.from_buf(bufnr), range = range(rows.cell2 + 1, 11, 1) } }, result)
   end)
 
   -- The server's own data, which only looks like what the plugin records in items
@@ -490,7 +490,7 @@ describe("request routing", function()
     local py = protocol.open(env, "utils.py", { "def helper(): pass" })
     request(py, "textDocument/hover", { line = 0, character = 4 })
     local hover = env.server:wait_for("textDocument/hover")
-    assert.equal(vim.uri_from_bufnr(py), hover.textDocument.uri)
+    assert.equal(vim.uri.from_buf(py), hover.textDocument.uri)
     assert.same({ line = 0, character = 4 }, hover.position)
   end)
 
@@ -504,7 +504,7 @@ describe("request routing", function()
     end
     local client = protocol.wait_attached(env, bufnr)
     local result = assert(client:request_sync("textDocument/selectionRange", {
-      textDocument = { uri = vim.uri_from_bufnr(bufnr) },
+      textDocument = { uri = vim.uri.from_buf(bufnr) },
       positions = { { line = rows.cell2 + 1, character = 11 }, { line = rows.cell1 + 1, character = 0 } },
     }, 1000, bufnr)).result
     assert.same({
@@ -532,7 +532,7 @@ describe("request routing", function()
     local client = protocol.wait_attached(env, bufnr)
     local prose = { line = rows.prose, character = 5 }
     local result = assert(client:request_sync("textDocument/selectionRange", {
-      textDocument = { uri = vim.uri_from_bufnr(bufnr) },
+      textDocument = { uri = vim.uri.from_buf(bufnr) },
       positions = { prose, { line = rows.cell1 + 1, character = 0 } },
     }, 1000, bufnr)).result
     assert.same({ { range = { start = prose, ["end"] = prose } }, { range = range(rows.cell1 + 1, 0, 3) } }, result)
@@ -542,7 +542,7 @@ describe("request routing", function()
     local bufnr = protocol.open_example(env)
     local client = protocol.wait_attached(env, bufnr)
     local result = assert(client:request_sync("textDocument/selectionRange", {
-      textDocument = { uri = vim.uri_from_bufnr(bufnr) },
+      textDocument = { uri = vim.uri.from_buf(bufnr) },
       positions = { { line = rows.prose, character = 5 } },
     }, 1000, bufnr)).result
     assert.is_nil(result)
@@ -584,13 +584,13 @@ describe("request routing", function()
       end
       local client = protocol.wait_attached(env, bufnr)
       local prepared = request(bufnr, "textDocument/prepareCallHierarchy", protocol.position(bufnr, rows.cell2, "f"))
-      assert.equal(vim.uri_from_bufnr(bufnr), prepared[1].uri)
+      assert.equal(vim.uri.from_buf(bufnr), prepared[1].uri)
       assert.same(range(rows.cell2, 0, 8), prepared[1].range)
 
       local calls =
         assert(client:request_sync("callHierarchy/incomingCalls", { item = prepared[1] }, 1000, bufnr)).result
       assert.same(item("f", cells[2], 0), env.server:wait_for("callHierarchy/incomingCalls").item)
-      assert.equal(vim.uri_from_bufnr(bufnr), calls[1].from.uri)
+      assert.equal(vim.uri.from_buf(bufnr), calls[1].from.uri)
       assert.same(range(rows.cell1 + 1, 0, 8), calls[1].from.range)
       -- in the caller's cell
       assert.same({ range(rows.cell1 + 1, 4, 1) }, calls[1].fromRanges)
@@ -628,7 +628,7 @@ describe("request routing", function()
       local supertypes =
         assert(client:request_sync("typeHierarchy/supertypes", { item = prepared[1] }, 1000, bufnr)).result
       assert.same(item("B", cells[2], 0), env.server:wait_for("typeHierarchy/supertypes").item)
-      assert.equal(vim.uri_from_bufnr(bufnr), supertypes[1].uri)
+      assert.equal(vim.uri.from_buf(bufnr), supertypes[1].uri)
       assert.same(range(rows.cell1 + 1, 4, 1), supertypes[1].selectionRange)
 
       assert(client:request_sync("typeHierarchy/subtypes", { item = supertypes[1] }, 1000, bufnr))
@@ -643,7 +643,7 @@ describe("request routing", function()
       local py = protocol.open(env, "utils.py", { "f()" })
       local client = protocol.wait_attached(env, py)
       local prepared = request(py, "textDocument/prepareCallHierarchy", { line = 0, character = 0 })
-      assert.equal(vim.uri_from_bufnr(bufnr), prepared[1].uri)
+      assert.equal(vim.uri.from_buf(bufnr), prepared[1].uri)
       assert(client:request_sync("callHierarchy/incomingCalls", { item = prepared[1] }, 1000, py))
       assert.same(item("f", cells[2], 0), env.server:wait_for("callHierarchy/incomingCalls").item)
     end)
@@ -700,7 +700,7 @@ describe("request routing", function()
       relatedInformation = {
         { location = { uri = cells[1], range = range(1, 0, 1) }, message = "in another cell" },
         {
-          location = { uri = vim.uri_from_fname(env.dir .. "/utils.py"), range = range(3, 0, 1) },
+          location = { uri = vim.uri.from_fname(env.dir .. "/utils.py"), range = range(3, 0, 1) },
           message = "in a file",
         },
       },
@@ -779,7 +779,7 @@ describe("request routing", function()
     local links = request(bufnr, "textDocument/documentLink")
     assert.equal(1, #links)
     assert.same(range(rows.cell1, 7, 2), links[1].range)
-    assert.equal(vim.uri_from_bufnr(bufnr), links[1].target)
+    assert.equal(vim.uri.from_buf(bufnr), links[1].target)
   end)
 
   -- Each cell gets the parts of the ranges in it, as for a single range.
