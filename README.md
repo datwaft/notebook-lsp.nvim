@@ -57,15 +57,17 @@ policy can keep clients separate. Ordinary files retain their language IDs.
 ### Configuration compatibility
 
 > [!WARNING]
-> This experimental implementation wraps the shared `__index` function on
+> This experimental implementation wraps the shared `__index` hook on
 > the metatable of `vim.lsp.config`. It delegates to the previous resolver.
-> Plugins that replace that hook, cache resolved configs or depend on table
-> identity may conflict with it. Load order can matter.
+> A plugin that replaces the hook without delegating can bypass notebook
+> support. Plugins that cache results, rely on table identity or wrap the
+> same callbacks may conflict in either load order.
 
 Use `vim.lsp.config("ty", { ... })` to merge changes or assign a complete
 config with `vim.lsp.config.ty = { ... }`. Treat the resolved table as
 read-only. Direct field edits such as `vim.lsp.config.ty.root_dir = root`
-may disappear on the next lookup. Updates apply to future attachments.
+may disappear on the next lookup. Some nested tables are shared, so
+mutating those can affect other consumers. Updates apply to future attachments.
 Restart running clients to change startup options or negotiated capabilities.
 
 ## Configuration
@@ -85,8 +87,8 @@ vim.g.notebook_lsp = {
 ```
 
 The listed filetypes are a fallback when the resolved server config has no
-filetypes. The effective list determines which kernel languages can attach. The server must
-support the LSP notebook protocol: one that doesn't is detached from
+filetypes. The effective list determines which kernel languages can attach.
+The server must support the LSP notebook protocol: one that doesn't is detached from
 notebooks without seeing them.
 
 The plugin reads `vim.g.notebook_lsp` when it loads, so set it before then:

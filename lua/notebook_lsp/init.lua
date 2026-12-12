@@ -1024,14 +1024,17 @@ local function extend_config(name, base, defaults)
           or vim.b[bufnr].notebook_lsp == false
           or vim.api.nvim_buf_get_name(bufnr) ~= path
           or not vim.lsp.is_enabled(name)
-          or resolve(vim.lsp.config, name) ~= base
+          -- Another resolver can return a fresh copy for the same settings.
+          or not vim.deep_equal(resolve(vim.lsp.config, name), base)
         then
           return
         end
         if vim.api.nvim_buf_get_changedtick(bufnr) ~= tick and kernel(bufnr, filetypes) ~= language then
           return
         end
-        attach(config, bufnr, dir, language, ft)
+        -- A wrapper installed after ours may add settings to a copy. Use
+        -- the complete chain for startup, including those outer wrappers.
+        attach(assert(vim.lsp.config[name]), bufnr, dir, language, ft)
       end)
     end
     if type(root) == "function" then
@@ -1056,7 +1059,14 @@ function M.extend(name, filetypes)
   -- Experimental Neovim 0.13 hook. Delegate reads for every other name,
   -- and leave both assignment and vim.lsp.config(name, opts) alone.
   local mt = getmetatable(vim.lsp.config)
-  resolve = mt.__index
+  local previous = mt.__index
+  if type(previous) == "table" then
+    resolve = function(_, key)
+      return previous[key]
+    end
+  else
+    resolve = previous
+  end
   mt.__index = function(self, key)
     local base = resolve(self, key)
     if servers[key] then
